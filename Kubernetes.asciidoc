@@ -1,0 +1,114 @@
+The Chart for WildFly targets OpenShift container platform but it should still be able to work with Vanilla Kubernetes clusters with a few restrictions:
+
+# Disable building the application image
+
+The `build` step must be disabled as it relies on OpenShift specific features (`ImageStreams` and `BuildConfigs`)
+
+[source,yaml]
+----
+build:
+  enabled: false
+----
+
+# Provide a Docker image for the deployment
+
+As the application image will no longer be built by the Chart, you must provide the application image as a Docker image and have it built by another mechanism
+
+The most straightforward alternative is to use https://github.com/openshift/source-to-image[S2I (source-to-image)] directly from the application code repository and push the Docker image to the Kubernetes local registry (or to any other Docker registry that can be accessed from Kubernetes).
+
+Using `minikube` as the target Kubernetes platform, this can be achieved with a few commands:
+
+[source,shell]
+----
+# Enable minikube's Docker registry
+$ minikube addons enable registry
+# and configure Docker to use it
+$ eval $(minikube -p minikube docker-env)
+----
+
+Then we can use S2I to build the application image and push it to the Minikube's Docker registry:
+
+[source,shell]
+----
+$ s2i build https://github.com/wildfly/quickstart.git \
+    registry.access.redhat.com/ubi8/openjdk-11:latest \
+    localhost:5000/microprofile-config-app:latest \
+    --ref=22.0.1.Final \
+    -e ARTIFACT_DIR="microprofile-config/target" \
+    -e MAVEN_ARGS_APPEND="-am -pl microprofile-config -P bootable-jar-openshift -Djkube.skip=true" \
+    -e MAVEN_OPTS="-XX:MetaspaceSize=96m -XX:MaxMetaspaceSize=256m"
+----
+
+We can verify that the image is in Minikube's Docker registry:
+
+[source,shell]
+----
+$ docker images
+REPOSITORY                                     TAG        IMAGE ID       CREATED          SIZE
+localhost:5000/microprofile-config-app         latest     6c63d52a46c0   39 seconds ago   1.32GB
+----
+
+# Disable the Route creation
+
+By default, the Chart will create a `Route` to expose the application outside of the container plaform. `Route` is a resource specific to OpenShift and is not available on OpenShift. it must be disabled with:
+
+[source,yaml]
+----
+deploy:
+  route:
+    enabled: false
+----
+
+# Final Configuration
+
+Once the image is built and pushed to the Minikube's Docker registry, we can deploy it with the following chart:
+
+[source,yaml]
+----
+# microprofile-config-app-k8s.yaml
+image:
+  name: localhost:5000/microprofile-config-app
+build:
+  enabled: false
+deploy:
+  replicas: 1
+  route:
+    enabled: false
+  env:
+    - name: CONFIG_PROP
+      value: Hello From Kubernetes
+----
+
+Let's deploy this release with:
+
+[source,shell]
+----
+$ helm install microprofile-config-app -f examples/microprofile-config/microprofile-config-app-k8s.yaml wildfly/wildfly
+NAME: microprofile-config-app
+LAST DEPLOYED: Wed Mar 10 16:30:19 2021
+NAMESPACE: default
+STATUS: deployed
+REVISION: 1
+TEST SUITE: None
+----
+
+We can then verify when the deployment is ready on Kubernetes with:
+
+[source,shell]
+----
+$ kubectl get deployment -w
+NAME                      READY   UP-TO-DATE   AVAILABLE   AGE
+microprofile-config-app   0/1     1            0           12s
+...
+microprofile-config-app   1/1     1            1           22s
+----
+
+As there is no route to expose the application, we rely on `minikube service` to access our application:
+
+[source,shell]
+----
+$ minikube service microprofile-config-app --url
+http://127.0.0.1:60968
+$ curl http://127.0.0.1:60968/config/value
+Hello From Kubernetes
+----
