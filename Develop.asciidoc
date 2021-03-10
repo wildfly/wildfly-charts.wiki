@@ -26,7 +26,6 @@ Helm Release can be installed directly from this repository:
 
 ```
 $ helm install microprofile-config-app -f examples/microprofile-config/microprofile-config-app.yaml ./charts/wildfly
-helm install microprofile-config-app -f examples/microprofile-config/microprofile-config-app.yaml ./charts/wildfly
 NAME: microprofile-config-app
 LAST DEPLOYED: Tue Mar  9 09:32:42 2021
 NAMESPACE: jmesnil1-dev
