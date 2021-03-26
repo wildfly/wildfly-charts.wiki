@@ -50,7 +50,7 @@ localhost:5000/microprofile-config-app         latest     6c63d52a46c0   39 seco
 
 # Disable the Route creation
 
-By default, the Chart will create a `Route` to expose the application outside of the container plaform. `Route` is a resource specific to OpenShift and is not available on OpenShift. it must be disabled with:
+By default, the Chart will create a `Route` to expose the application outside of the container plaform. `Route` is a resource specific to OpenShift and is not available on Kubernetes. it must be disabled with:
 
 [source,yaml]
 ----
